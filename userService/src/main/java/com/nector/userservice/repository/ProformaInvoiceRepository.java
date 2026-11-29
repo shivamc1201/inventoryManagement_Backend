@@ -10,4 +10,6 @@ import java.util.Optional;
 public interface ProformaInvoiceRepository extends JpaRepository<ProformaInvoice, Long> {
     Optional<ProformaInvoice> findByCartId(Long cartId);
     List<ProformaInvoice> findByCartIdIn(List<Long> cartIds);
+    List<ProformaInvoice> findByDistributorIdAndCreatedAtBetweenOrderByCreatedAtDesc(
+            Long distributorId, java.time.LocalDateTime from, java.time.LocalDateTime to);
 }

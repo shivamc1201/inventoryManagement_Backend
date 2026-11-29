@@ -9,6 +9,7 @@ import com.nector.userservice.exception.ResourceNotFoundException;
 import com.nector.userservice.interceptors.distributor.model.*;
 import com.nector.userservice.interceptors.distributor.repository.DistributorRepository;
 import com.nector.userservice.interceptors.distributor.repository.OrderConfirmationRepository;
+import com.nector.userservice.interceptors.distributor.service.DistributorCodeGenerator;
 import com.nector.userservice.interceptors.distributor.service.DistributorMapper;
 import com.nector.userservice.interceptors.distributor.service.DistributorService;
 import com.nector.userservice.interceptors.userLogin.model.LoginRequest;
@@ -104,7 +105,7 @@ public class DistributorServiceImpl implements DistributorService {
         Distributor distributor = distributorMapper.toEntity(request);
         
         // Generate auto distributor code
-        String distributorCode = generateDistributorCode();
+        String distributorCode = generateDistributorCode(request.getDistributorType());
         distributor.setDistributorCode(distributorCode);
         
         Distributor savedDistributor = distributorRepository.save(distributor);
@@ -336,7 +337,7 @@ public class DistributorServiceImpl implements DistributorService {
                 step11Request.setActionResponse(isReceived ? "yes" : "no");
 
                 distributorRepository.findById(distributorId).ifPresent(distributor -> {
-                    step11Request.setAssignedPersonName(distributor.getFirstName() + " " + distributor.getLastName());
+                    step11Request.setAssignedPersonName(distributor.displayName());
                     step11Request.setAssignedPersonRole("DISTRIBUTOR");
                     step11Request.setAssignedPersonEmail(distributor.getContactEmail());
                     step11Request.setAssignedPersonPhone(distributor.getPhoneNumber());
@@ -425,7 +426,7 @@ public class DistributorServiceImpl implements DistributorService {
                     step11Request.setActionResponse(isReceived ? "yes" : "no");
 
                     distributorRepository.findById(confirmation.getDistributorId()).ifPresent(distributor -> {
-                        step11Request.setAssignedPersonName(distributor.getFirstName() + " " + distributor.getLastName());
+                        step11Request.setAssignedPersonName(distributor.displayName());
                         step11Request.setAssignedPersonRole("DISTRIBUTOR");
                         step11Request.setAssignedPersonEmail(distributor.getContactEmail());
                         step11Request.setAssignedPersonPhone(distributor.getPhoneNumber());
@@ -468,7 +469,7 @@ public class DistributorServiceImpl implements DistributorService {
                     step11Request.setActionResponse("no");
 
                     distributorRepository.findById(confirmation.getDistributorId()).ifPresent(distributor -> {
-                        step11Request.setAssignedPersonName(distributor.getFirstName() + " " + distributor.getLastName());
+                        step11Request.setAssignedPersonName(distributor.displayName());
                         step11Request.setAssignedPersonRole("DISTRIBUTOR");
                         step11Request.setAssignedPersonEmail(distributor.getContactEmail());
                         step11Request.setAssignedPersonPhone(distributor.getPhoneNumber());
@@ -669,23 +670,10 @@ public class DistributorServiceImpl implements DistributorService {
         return response;
     }
     
-    /**
-     * Generates distributor code in format: DIS+MM+YYYY+SR.NO
-     * Where SR.NO is a 3-digit sequence number for the current month
-     */
-    private String generateDistributorCode() {
-        java.time.LocalDateTime now = java.time.LocalDateTime.now();
-        int month = now.getMonthValue();
-        int year = now.getYear();
-        
-        // Get count of distributors created in current month and year
-        long count = distributorRepository.countByMonthAndYear(month, year);
-        
-        // Generate 3-digit sequence number (count + 1)
-        String sequence = String.format("%03d", count + 1);
-        
-        // Format: DIS+MM+YYYY+SR.NO
-        return String.format("DIS%02d%d%s", month, year, sequence);
+    /** Next code for the distributor's type this month, see {@link DistributorCodeGenerator}. */
+    private String generateDistributorCode(String distributorType) {
+        String stem = DistributorCodeGenerator.stemFor(distributorType, java.time.LocalDate.now());
+        return DistributorCodeGenerator.nextCode(stem, distributorRepository.findCodesStartingWith(stem));
     }
 
     @Override
@@ -738,7 +726,7 @@ public class DistributorServiceImpl implements DistributorService {
         // Build response
         DistributorStockResponse response = new DistributorStockResponse();
         response.setDistributorId(distributorId);
-        response.setDistributorName(distributor.getFirstName() + " " + distributor.getLastName());
+        response.setDistributorName(distributor.displayName());
         response.setTotalUniqueItems(stockItems.size());
         response.setStockItems(stockItems);
 

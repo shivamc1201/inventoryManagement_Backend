@@ -22,6 +22,9 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
     List<Invoice> findByDistributorIdOrderByCreatedAtDesc(Long distributorId);
 
+    List<Invoice> findByDistributorIdAndInvoiceDateBetweenOrderByInvoiceDateDesc(
+            Long distributorId, LocalDateTime from, LocalDateTime to);
+
     List<Invoice> findByInvoiceStatusOrderByCreatedAtDesc(Invoice.InvoiceStatus status);
 
     boolean existsByOrderId(Long orderId);

@@ -3,6 +3,7 @@ package com.nector.userservice.ordertracking.service;
 import com.nector.userservice.ordertracking.dto.*;
 import com.nector.userservice.ordertracking.entity.*;
 import com.nector.userservice.ordertracking.repository.*;
+import com.nector.userservice.model.Cart;
 import com.nector.userservice.repository.CartRepository;
 import com.nector.userservice.repository.UserRepository;
 import com.nector.userservice.interceptors.distributor.repository.DistributorRepository;
@@ -264,22 +265,43 @@ public class OrderTrackingService {
             .findByOrderIdOrderByStepSequenceAsc(o.getId());
 
         java.math.BigDecimal amount = o.getTotalAmount();
+        java.math.BigDecimal totalWeightKg = null;
         if (o.getCartId() != null) {
             java.math.BigDecimal cartAmount = cartRepository.findTotalCartAmountById(o.getCartId());
             if (cartAmount != null) {
                 amount = cartAmount;
             }
+            totalWeightKg = cartRepository.findById(o.getCartId())
+                .map(Cart::calculateTotalWeight)
+                .orElse(null);
+        }
+
+        // The saved copy of the name can hold a last name or "null", so the current firm name is shown
+        String firmName = o.getDistributorId() == null ? null
+            : distributorRepository.findById(o.getDistributorId())
+                .map(distributor -> distributor.displayName())
+                .filter(name -> !name.isEmpty())
+                .orElse(null);
+        String distributorName = firmName != null ? firmName : o.getDistributorName();
+
+        List<OrderStepDTO> stepDTOs = steps.stream().map(this::toStepDTO).collect(Collectors.toList());
+        if (firmName != null) {
+            stepDTOs.stream()
+                .map(OrderStepDTO::getAssignedPerson)
+                .filter(person -> person != null && "DISTRIBUTOR".equals(person.getRole()))
+                .forEach(person -> person.setName(firmName));
         }
 
         return OrderTrackingDTO.builder()
             .id(o.getId())
             .cartId(o.getCartId())
             .orderNumber(o.getOrderNumber())
-            .distributorName(o.getDistributorName())
+            .distributorName(distributorName)
             .distributorId(o.getDistributorId())
             .orderDate(o.getOrderDate())
             .totalAmount(amount)
-            .steps(steps.stream().map(this::toStepDTO).collect(Collectors.toList()))
+            .totalWeightKg(totalWeightKg)
+            .steps(stepDTOs)
             .build();
     }
 

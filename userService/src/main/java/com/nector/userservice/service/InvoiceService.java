@@ -43,6 +43,7 @@ public class InvoiceService {
     private final TemplateEngine templateEngine;
     private final HtmlToPdfService htmlToPdfService;
     private final CloudinaryStorageService cloudinaryStorageService;
+    private final com.nector.userservice.cloudinary.OriginalPdfLocator originalPdfLocator;
     private final DocumentNumberService documentNumberService;
     private final DistributorRepository distributorRepository;
 
@@ -606,18 +607,31 @@ public class InvoiceService {
             return;
         }
 
-        downloadInvoicePdf(orderId); // already regenerates from live data and re-uploads to Cloudinary
+        rebuildInvoicePdf(orderId);
         log.info("=== INVOICE PDF REGENERATION COMPLETED === Order ID: {}", orderId);
     }
 
     /**
-     * Download Invoice PDF - regenerates PDF on-the-fly from live data so items always appear correctly.
+     * Download Invoice PDF: returns the PDF uploaded when the invoice was created, like the PI and GDN
+     * downloads, even if a later rebuild moved the saved link. Nothing is rebuilt, uploaded or saved.
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public byte[] downloadInvoicePdf(Long orderId) {
-        log.info("=== DOWNLOAD INVOICE PDF (regenerate) ===");
-        log.info("Download request - Order ID: {}, Timestamp: {}", orderId, java.time.LocalDateTime.now());
+        log.info("=== DOWNLOAD INVOICE PDF ===");
 
+        com.nector.userservice.model.Invoice invoice = invoiceRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new RuntimeException("Invoice not found for order ID: " + orderId));
+
+        if (invoice.getPdfUrl() == null || invoice.getPdfUrl().isBlank()) {
+            throw new RuntimeException("PDF not available for Invoice: " + invoice.getInvoiceNumber());
+        }
+
+        return cloudinaryStorageService.downloadPdfByUrl(
+                originalPdfLocator.originalUrl(invoice.getPdfUrl(), invoice.getInvoiceNumber(), invoice.getCreatedAt()));
+    }
+
+    /** Builds the invoice PDF again from the current order data, uploads it and saves its new link. */
+    private void rebuildInvoicePdf(Long orderId) {
         try {
             com.nector.userservice.model.Invoice invoiceEntity = invoiceRepository.findByOrderId(orderId)
                     .orElseThrow(() -> new RuntimeException("Invoice not found for order ID: " + orderId));
@@ -647,21 +661,19 @@ public class InvoiceService {
 
             log.info("PDF regenerated successfully - Size: {} bytes ({} KB)", pdfBytes.length, pdfBytes.length / 1024.0);
 
-            // Update stored PDF in Cloudinary & DB so subsequent downloads are also correct
+            // Update stored PDF in Cloudinary & DB so downloads return the rebuilt PDF
             try {
                 String newUrl = uploadPdfToCloudinary(pdfBytes, invoice.getInvoiceNumber());
                 invoiceEntity.setPdfUrl(newUrl);
                 invoiceRepository.save(invoiceEntity);
                 log.info("Cloudinary PDF updated for invoice: {}", invoice.getInvoiceNumber());
             } catch (Exception uploadEx) {
-                log.warn("Could not update Cloudinary PDF (returning bytes anyway): {}", uploadEx.getMessage());
+                log.warn("Could not update Cloudinary PDF: {}", uploadEx.getMessage());
             }
 
-            return pdfBytes;
-
         } catch (Exception e) {
-            log.error("Failed to download/regenerate PDF for order ID: {} - {}", orderId, e.getMessage());
-            throw new RuntimeException("Failed to download PDF", e);
+            log.error("Failed to regenerate PDF for order ID: {} - {}", orderId, e.getMessage());
+            throw new RuntimeException("Failed to regenerate PDF", e);
         }
     }
 

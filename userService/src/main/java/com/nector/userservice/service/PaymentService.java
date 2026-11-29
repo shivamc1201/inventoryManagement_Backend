@@ -220,8 +220,42 @@ public class PaymentService {
         distributorLedgerRepository.save(ledger);
     }
 
-    // For direct credit entries: credit is a loan — restore it first, then credit the ledger.
+    // A manual debit is paid from the distributor's own ledger money first, then from the credit line.
+    // The ledger row keeps the full amount, so a negative ledger is the credit that is owed.
+    // Same allocation as approveOrderUnified. Refused when both together are not enough.
+    // The caller must hold the distributor row lock (findByIdForUpdate) inside a transaction.
+    private void debitUsingCredit(com.nector.userservice.interceptors.distributor.model.Distributor distributor,
+                                  BigDecimal amount, String transactionType, String description, LocalDateTime date) {
+        BigDecimal ledgerMoney = computeBalanceFromLastZeroPoint(distributor.getId()).max(BigDecimal.ZERO);
+        BigDecimal creditBalance = distributor.getCreditBalance() != null ? distributor.getCreditBalance() : BigDecimal.ZERO;
+        BigDecimal availableCredit = creditBalance.max(BigDecimal.ZERO);
+        BigDecimal creditNeeded = amount.subtract(ledgerMoney).max(BigDecimal.ZERO);
+
+        if (creditNeeded.compareTo(availableCredit) > 0) {
+            // IllegalStateException is returned to the client as 400 with this message
+            throw new IllegalStateException("Insufficient balance. Debit ₹" + amount.toPlainString()
+                    + ", available ₹" + ledgerMoney.add(availableCredit).toPlainString()
+                    + " (ledger ₹" + ledgerMoney.toPlainString() + " + credit ₹" + availableCredit.toPlainString() + ")");
+        }
+
+        if (creditNeeded.compareTo(BigDecimal.ZERO) > 0) {
+            distributor.setCreditBalance(creditBalance.subtract(creditNeeded));
+            distributorRepository.save(distributor);
+        }
+        updateDistributorBalance(distributor.getId(), amount, transactionType, description, date);
+    }
+
+    // For direct entries. CREDIT: credit is a loan — restore it first, then credit the ledger.
+    // DEBIT: use ledger money first, then the credit line.
+    @Transactional
     public void updateDistributorBalanceWithCreditSplit(Long distributorId, BigDecimal amount, String transactionType, String description, LocalDateTime date) {
+        if ("DEBIT".equalsIgnoreCase(transactionType)) {
+            var lockedDistributor = distributorRepository.findByIdForUpdate(distributorId)
+                    .orElseThrow(() -> new RuntimeException("Distributor not found: " + distributorId));
+            debitUsingCredit(lockedDistributor, amount, transactionType, description, date);
+            return;
+        }
+
         if (!"CREDIT".equalsIgnoreCase(transactionType)) {
             updateDistributorBalance(distributorId, amount, transactionType, description, date);
             return;
@@ -779,8 +813,14 @@ public class PaymentService {
                 updateDistributorBalance(payment.getDistributorId(), ledgerCredit,
                         "CREDIT", paymentLedgerDescription(payment), payment.getCreatedAt());
             }
+        } else if ("DEBIT".equalsIgnoreCase(payment.getTransactionType())) {
+            // If this is refused, the whole approval rolls back and the payment stays pending
+            var distributor = distributorRepository.findByIdForUpdate(payment.getDistributorId())
+                    .orElseThrow(() -> new RuntimeException("Distributor not found: " + payment.getDistributorId()));
+            debitUsingCredit(distributor, payment.getAmount(),
+                    payment.getTransactionType(), payment.getDescription(), payment.getCreatedAt());
         } else {
-            // For DEBIT or other transaction types, process normally
+            // Other transaction types are processed normally
             updateDistributorBalance(payment.getDistributorId(), payment.getAmount(),
                     payment.getTransactionType(), payment.getDescription(), payment.getCreatedAt());
         }
@@ -924,7 +964,7 @@ public class PaymentService {
             String description = entry.getDescription() + " - " + request.getNarration();
 
             if (hasDebit) {
-                updateDistributorBalance(distributorId, entry.getDebit(), "JV_DEBIT", description, request.getDate());
+                debitUsingCredit(distributor, entry.getDebit(), "JV_DEBIT", description, request.getDate());
             }
 
             if (hasCredit) {

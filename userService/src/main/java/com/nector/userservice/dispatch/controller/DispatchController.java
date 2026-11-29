@@ -222,7 +222,7 @@ public class DispatchController {
                                     .ifPresent(distributor -> {
                                         cartDto.setSalespersonId(distributor.getSalespersonId());
                                         cartDto.setSalespersonName(distributor.getAssignedPerson());
-                                        cartDto.setDistributorName(distributor.getFirstName() + " " + distributor.getLastName());
+                                        cartDto.setDistributorName(distributor.displayName());
                                         cartDto.setAddress(distributor.getAddress());
                                     });
                         }

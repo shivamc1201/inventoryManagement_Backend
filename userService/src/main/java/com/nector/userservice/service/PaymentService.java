@@ -760,7 +760,7 @@ public class PaymentService {
 
             // Party name
             distributorRepository.findById(payment.getDistributorId())
-                    .ifPresent(d -> dto.setPartyName(d.getFirstName() + " " + d.getLastName()));
+                    .ifPresent(d -> dto.setPartyName(d.displayName()));
 
             // Name of person who added the payment
             // — if salespersonId is set, it was added by an internal user (salesperson/accounts)
@@ -770,7 +770,7 @@ public class PaymentService {
                         .ifPresent(u -> dto.setAddedByName(u.getFirstName() + " " + u.getLastName()));
             } else {
                 distributorRepository.findById(payment.getDistributorId())
-                        .ifPresent(d -> dto.setAddedByName(d.getFirstName() + " " + d.getLastName() + " (Self)"));
+                        .ifPresent(d -> dto.setAddedByName(d.displayName() + " (Self)"));
             }
 
             return dto;
@@ -1175,7 +1175,7 @@ public class PaymentService {
             
             // Get distributor info
             String distributorName = distributorRepository.findById(cart.getDistributorId())
-                .map(distributor -> distributor.getFirstName() + " " + distributor.getLastName())
+                .map(distributor -> distributor.displayName())
                 .orElse("Unknown Distributor");
             
             log.info("Distributor name: {}", distributorName);

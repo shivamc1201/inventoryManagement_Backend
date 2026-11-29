@@ -134,7 +134,7 @@ public class SalesMappingServiceImpl implements SalesMappingService {
                     dto.setSalespersonId(distributor.getSalespersonId());
                     dto.setSalespersonName(resolveSalespersonName(distributor.getSalespersonId()));
                     dto.setDistributorId(distributor.getId());
-                    dto.setDistributorName(distributor.getFirstName() + " " + distributor.getLastName());
+                    dto.setDistributorName(distributor.displayName());
                     dto.setCompanyId(mapping != null ? mapping.getCompanyId() : null);
                     dto.setStatus(mapping != null ? mapping.getStatus() : MappingStatus.ACTIVE);
                     dto.setLedgerAccountId(ledgerAccount != null ? ledgerAccount.getId() : null);
@@ -206,7 +206,7 @@ public class SalesMappingServiceImpl implements SalesMappingService {
         dto.setSalespersonId(mapping.getSalespersonId());
         dto.setSalespersonName(salespersonName);
         dto.setDistributorId(mapping.getDistributorId());
-        dto.setDistributorName(distributor != null ? distributor.getFirstName() + " " + distributor.getLastName() : "Unknown");
+        dto.setDistributorName(distributor != null ? distributor.displayName() : "Unknown");
         dto.setCompanyId(mapping.getCompanyId());
         dto.setStatus(mapping.getStatus());
         dto.setLedgerAccountId(ledgerAccount != null ? ledgerAccount.getId() : null);
@@ -221,7 +221,7 @@ public class SalesMappingServiceImpl implements SalesMappingService {
         dto.setSalespersonId(mapping.getSalespersonId());
         dto.setSalespersonName(salesperson != null ? salesperson.getFirstName() + " " + salesperson.getLastName() : "Unknown");
         dto.setDistributorId(mapping.getDistributorId());
-        dto.setDistributorName(distributor != null ? distributor.getFirstName() + " " + distributor.getLastName() : "Unknown");
+        dto.setDistributorName(distributor != null ? distributor.displayName() : "Unknown");
         dto.setCompanyId(mapping.getCompanyId());
         dto.setStatus(mapping.getStatus());
         dto.setLedgerAccountId(ledgerAccount != null ? ledgerAccount.getId() : null);

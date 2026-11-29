@@ -2,6 +2,7 @@ package com.nector.userservice.interceptors.reports.controller;
 
 import com.nector.userservice.interceptors.reports.dto.DeliveryConfirmationRowDto;
 import com.nector.userservice.interceptors.reports.dto.DispatchRegisterRowDto;
+import com.nector.userservice.interceptors.reports.dto.DistributorDocumentDto;
 import com.nector.userservice.interceptors.reports.dto.PendingDispatchRowDto;
 import com.nector.userservice.interceptors.reports.dto.ReportFilterRequest;
 import com.nector.userservice.interceptors.reports.service.DispatchReportService;
@@ -14,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -61,6 +63,16 @@ public class DispatchReportController {
         filter.setPage(page);
         filter.setSize(size);
         return ResponseEntity.ok(dispatchReportService.getPendingDispatches(filter));
+    }
+
+    @GetMapping("/documents")
+    @Operation(summary = "Downloadable PI, GDN or Invoice documents of one distributor. type: PI, GDN, INVOICE")
+    public ResponseEntity<List<DistributorDocumentDto>> getDistributorDocuments(
+            @RequestParam DistributorDocumentDto.Type type,
+            @RequestParam Long distributorId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return ResponseEntity.ok(dispatchReportService.getDistributorDocuments(type, distributorId, startDate, endDate));
     }
 
     @GetMapping("/delivery-confirmation")

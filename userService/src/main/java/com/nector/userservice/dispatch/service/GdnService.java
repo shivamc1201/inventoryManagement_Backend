@@ -60,6 +60,7 @@ public class GdnService {
     private final HtmlToPdfService htmlToPdfService;
     private final TemplateEngine templateEngine;
     private final CloudinaryStorageService cloudinaryStorageService;
+    private final com.nector.userservice.cloudinary.OriginalPdfLocator originalPdfLocator;
     private final OrderDocumentService orderDocumentService;
     private final OrderTrackingService orderTrackingService;
     private final OrderTrackingStepRepository orderTrackingStepRepository;
@@ -717,7 +718,7 @@ public class GdnService {
             try {
                 Distributor distributor = distributorRepository.findById(cart.getDistributorId()).orElse(null);
                 if (distributor != null) {
-                    distributorName = distributor.getFirstName() + " " + distributor.getLastName();
+                    distributorName = distributor.displayName();
                     distributorAddress = distributor.getAddress() != null ? distributor.getAddress() : "N/A";
                     distributorContact = distributor.getPhoneNumber() != null ? distributor.getPhoneNumber() : "N/A";
                     log.info("Found distributor for GDN: {} - {}", distributorName, distributorAddress);
@@ -923,7 +924,9 @@ public class GdnService {
             log.info("PDF URL found: {}", gdn.getPdfUrl());
 
             // Download using Cloudinary's URL download method
-            byte[] pdfBytes = cloudinaryStorageService.downloadPdfByUrl(gdn.getPdfUrl());
+            // The PDF uploaded when the GDN was created, even if a later rebuild moved the saved link
+            byte[] pdfBytes = cloudinaryStorageService.downloadPdfByUrl(
+                    originalPdfLocator.originalUrl(gdn.getPdfUrl(), gdn.getGdnNumber(), gdn.getGdnDate()));
 
             log.info("PDF downloaded successfully - Size: {} bytes ({} KB)",
                     pdfBytes.length, pdfBytes.length / 1024.0);

@@ -20,6 +20,16 @@ public interface GdnRepository extends JpaRepository<Gdn, Long> {
 
     boolean existsByOrderId(Long orderId);
 
+    @Query("SELECT DISTINCT g FROM Gdn g LEFT JOIN FETCH g.gdnItems")
+    List<Gdn> findAllWithItems();
+
+    // A GDN has no distributor of its own; it belongs to the distributor of its cart (orderId)
+    @Query("SELECT g FROM Gdn g WHERE g.orderId IN (SELECT c.id FROM Cart c WHERE c.distributorId = :distributorId) " +
+           "AND g.gdnDate BETWEEN :from AND :to ORDER BY g.gdnDate DESC")
+    List<Gdn> findForDistributor(@Param("distributorId") Long distributorId,
+                                 @Param("from") LocalDateTime from,
+                                 @Param("to") LocalDateTime to);
+
     // --- Report queries ---
 
     @Query("SELECT g FROM Gdn g WHERE g.gdnDate BETWEEN :from AND :to " +

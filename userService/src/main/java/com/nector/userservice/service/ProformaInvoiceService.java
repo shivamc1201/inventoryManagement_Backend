@@ -39,6 +39,7 @@ public class ProformaInvoiceService {
     private final TemplateEngine templateEngine;
     private final HtmlToPdfService htmlToPdfService;
     private final CloudinaryStorageService cloudinaryStorageService;
+    private final com.nector.userservice.cloudinary.OriginalPdfLocator originalPdfLocator;
     private final DocumentNumberService documentNumberService;
     private final DistributorRepository distributorRepository;
     private final OrderTrackingRepository orderTrackingRepository;
@@ -431,7 +432,9 @@ public class ProformaInvoiceService {
             log.info("Using public ID: {}", publicId);
 
             // Download using Cloudinary's resource API
-            byte[] pdfBytes = cloudinaryStorageService.downloadPdfByUrl(pi.getPdfUrl());;
+            // The PDF uploaded when the PI was created, even if a later rebuild moved the saved link
+            byte[] pdfBytes = cloudinaryStorageService.downloadPdfByUrl(
+                    originalPdfLocator.originalUrl(pi.getPdfUrl(), pi.getPiNumber(), pi.getCreatedAt()));
 
             log.info("PDF downloaded successfully - Size: {} bytes ({} KB)",
                     pdfBytes.length, pdfBytes.length / 1024.0);

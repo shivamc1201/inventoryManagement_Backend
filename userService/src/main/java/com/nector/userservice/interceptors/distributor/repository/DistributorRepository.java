@@ -22,8 +22,8 @@ public interface DistributorRepository extends JpaRepository<Distributor, Long> 
     boolean existsByPanNumber(String panNumber);
     boolean existsByGstNumber(String gstNumber);
     
-    @Query("SELECT COUNT(d) FROM Distributor d WHERE MONTH(d.createdOn) = :month AND YEAR(d.createdOn) = :year")
-    long countByMonthAndYear(@Param("month") int month, @Param("year") int year);
+    @Query("SELECT d.distributorCode FROM Distributor d WHERE d.distributorCode LIKE CONCAT(:stem, '%')")
+    List<String> findCodesStartingWith(@Param("stem") String stem);
 
     List<Distributor> findBySalespersonId(Long salespersonId);
     List<Distributor> findBySalespersonIdIn(List<Long> salespersonIds);

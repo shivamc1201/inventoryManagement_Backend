@@ -85,7 +85,7 @@ public class InvoiceController {
     }
 
     @GetMapping("/order/{orderId}/download")
-    @Operation(summary = "Download invoice PDF", description = "Download invoice PDF for a specific order")
+    @Operation(summary = "Download invoice PDF", description = "Download the original invoice PDF of an order, as first uploaded")
     public ResponseEntity<ByteArrayResource> downloadInvoicePdf(
             @Parameter(description = "Order ID") @PathVariable Long orderId) {
         try {

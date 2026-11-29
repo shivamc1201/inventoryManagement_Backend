@@ -94,7 +94,7 @@ public class ReceivablesReportServiceImpl implements ReceivablesReportService {
                     m.put("distributorId", p.getDistributorId());
                     String distName = p.getDistributorId() != null
                             ? distributorRepository.findById(p.getDistributorId())
-                                    .map(d -> d.getFirstName() + " " + d.getLastName())
+                                    .map(d -> d.displayName())
                                     .orElse(null)
                             : null;
                     m.put("distributorName", distName);

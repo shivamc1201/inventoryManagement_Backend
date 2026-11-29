@@ -10,12 +10,14 @@ import com.nector.userservice.interceptors.distributor.repository.DistributorRep
 import com.nector.userservice.interceptors.distributor.repository.OrderConfirmationRepository;
 import com.nector.userservice.interceptors.reports.dto.DeliveryConfirmationRowDto;
 import com.nector.userservice.interceptors.reports.dto.DispatchRegisterRowDto;
+import com.nector.userservice.interceptors.reports.dto.DistributorDocumentDto;
 import com.nector.userservice.interceptors.reports.dto.PendingDispatchRowDto;
 import com.nector.userservice.interceptors.reports.dto.ReportFilterRequest;
 import com.nector.userservice.interceptors.reports.service.DispatchReportService;
 import com.nector.userservice.model.Cart;
 import com.nector.userservice.model.ProformaInvoice;
 import com.nector.userservice.repository.CartRepository;
+import com.nector.userservice.repository.InvoiceRepository;
 import com.nector.userservice.repository.ProformaInvoiceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -42,6 +44,7 @@ public class DispatchReportServiceImpl implements DispatchReportService {
     private final OrderConfirmationRepository orderConfirmationRepository;
     private final DistributorRepository distributorRepository;
     private final ProformaInvoiceRepository proformaInvoiceRepository;
+    private final InvoiceRepository invoiceRepository;
 
     @Override
     public Page<DispatchRegisterRowDto> getRegister(ReportFilterRequest filter) {
@@ -105,9 +108,41 @@ public class DispatchReportServiceImpl implements DispatchReportService {
                 .collect(Collectors.toMap(Distributor::getId, d ->
                         d.getAccountName() != null && !d.getAccountName().isBlank()
                                 ? d.getAccountName()
-                                : (d.getFirstName() + " " + d.getLastName()).trim()));
+                                : d.displayName()));
 
         return confirmations.map(oc -> toDeliveryConfirmationDto(oc, customerNames.getOrDefault(oc.getOrderId(), ""), distributorNames.getOrDefault(oc.getDistributorId(), "")));
+    }
+
+    /**
+     * Only documents with an uploaded PDF are returned, because that file is what gets downloaded.
+     * Without dates, every document is returned.
+     */
+    @Override
+    public List<DistributorDocumentDto> getDistributorDocuments(DistributorDocumentDto.Type type, Long distributorId,
+                                                                LocalDate startDate, LocalDate endDate) {
+        LocalDateTime from = (startDate != null ? startDate : LocalDate.of(2000, 1, 1)).atStartOfDay();
+        LocalDateTime to = (endDate != null ? endDate : LocalDate.now()).plusDays(1).atStartOfDay().minusNanos(1000);
+
+        return switch (type) {
+            case PI -> proformaInvoiceRepository
+                    .findByDistributorIdAndCreatedAtBetweenOrderByCreatedAtDesc(distributorId, from, to).stream()
+                    .filter(pi -> hasText(pi.getPdfUrl()))
+                    .map(pi -> new DistributorDocumentDto(pi.getCartId(), pi.getPiNumber(), pi.getCreatedAt(), pi.getAmount()))
+                    .collect(Collectors.toList());
+            case GDN -> gdnRepository.findForDistributor(distributorId, from, to).stream()
+                    .filter(g -> hasText(g.getPdfUrl()))
+                    .map(g -> new DistributorDocumentDto(g.getOrderId(), g.getGdnNumber(), g.getGdnDate(), null))
+                    .collect(Collectors.toList());
+            case INVOICE -> invoiceRepository
+                    .findByDistributorIdAndInvoiceDateBetweenOrderByInvoiceDateDesc(distributorId, from, to).stream()
+                    .filter(i -> hasText(i.getPdfUrl()))
+                    .map(i -> new DistributorDocumentDto(i.getOrderId(), i.getInvoiceNumber(), i.getInvoiceDate(), i.getGrandTotal()))
+                    .collect(Collectors.toList());
+        };
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     private DispatchRegisterRowDto toRegisterDto(Gdn g, String customerName) {

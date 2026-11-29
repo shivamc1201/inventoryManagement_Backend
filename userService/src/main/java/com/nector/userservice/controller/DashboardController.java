@@ -5,6 +5,7 @@ import com.nector.userservice.dto.MonthlySalesResponse;
 import com.nector.userservice.dto.OrderDashboardResponse;
 import com.nector.userservice.dto.SalesHierarchyAnalyticsResponse;
 import com.nector.userservice.dto.VolumeAnalyticsResponse;
+import com.nector.userservice.dto.VolumeSummaryResponse;
 import com.nector.userservice.enums.OrderStatus;
 import com.nector.userservice.model.User;
 import com.nector.userservice.repository.OrderRepository;
@@ -12,6 +13,7 @@ import com.nector.userservice.service.DashboardService;
 import com.nector.userservice.service.DistributorDashboardService;
 import com.nector.userservice.service.UserService;
 import com.nector.userservice.service.VolumeAnalyticsService;
+import com.nector.userservice.service.VolumeSummaryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,6 +40,7 @@ public class DashboardController {
     private final OrderRepository orderRepository;
     private final DistributorDashboardService distributorDashboardService;
     private final VolumeAnalyticsService volumeAnalyticsService;
+    private final VolumeSummaryService volumeSummaryService;
     
     @GetMapping("/analytics")
     @Operation(summary = "Get dashboard analytics", description = "Retrieves dashboard analytics data for specified time period")
@@ -48,6 +51,12 @@ public class DashboardController {
         DashboardResponse response = dashboardService.getDashboardData(period);
         log.info("Exiting getDashboardAnalytics() with period: {}", period);
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/volume-summary")
+    @Operation(summary = "Get dispatched volume summary", description = "Dispatched volume in metric tons: daily (current month), monthly (current financial year) and yearly")
+    public ResponseEntity<VolumeSummaryResponse> getVolumeSummary() {
+        return ResponseEntity.ok(volumeSummaryService.getSummary());
     }
 
     @GetMapping("/volume-analytics")

@@ -193,8 +193,7 @@ public class DealerService {
         Distributor distributor = distributorRepository.findById(dealer.getDistributorId())
                 .orElse(null);
         if (distributor != null) {
-            String lastName = distributor.getLastName();
-            response.setDistributorName(lastName != null ? distributor.getFirstName() + " " + lastName : distributor.getFirstName());
+            response.setDistributorName(distributor.displayName());
         }
         
         // Fetch salesperson name if assigned

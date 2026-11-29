@@ -115,6 +115,15 @@ public class Distributor {
     @Column(name = "keyperson", length = 100)
     private String keyperson;
 
+    /**
+     * The name to show for a distributor: the firm name only, which is stored in firstName.
+     * The last name is never added (it is usually empty and printed as "null").
+     * Deliberately not a "get..." method, so it is not treated as a stored or JSON property.
+     */
+    public String displayName() {
+        return firstName == null ? "" : firstName.trim();
+    }
+
     @PrePersist
     protected void onCreate() {
         createdOn = LocalDateTime.now();

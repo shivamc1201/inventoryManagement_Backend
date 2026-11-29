@@ -22,5 +22,6 @@ public class OrderTrackingDTO {
     private LocalDate orderDate;
 
     private BigDecimal totalAmount;
+    private BigDecimal totalWeightKg;  // total order volume from the cart items; null without a cart
     private List<OrderStepDTO> steps;   // always 11 items
 }

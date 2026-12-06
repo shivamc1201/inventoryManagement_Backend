@@ -282,7 +282,8 @@ public class OrderTrackingService {
                 .map(distributor -> distributor.displayName())
                 .filter(name -> !name.isEmpty())
                 .orElse(null);
-        String distributorName = firmName != null ? firmName : o.getDistributorName();
+        String distributorName = firmName != null ? firmName
+            : com.nector.userservice.interceptors.distributor.model.Distributor.withoutNullSuffix(o.getDistributorName());
 
         List<OrderStepDTO> stepDTOs = steps.stream().map(this::toStepDTO).collect(Collectors.toList());
         if (firmName != null) {

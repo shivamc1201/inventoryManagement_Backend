@@ -1,5 +1,6 @@
 package com.nector.userservice.service;
 
+import com.nector.userservice.dispatch.entity.Gdn;
 import com.nector.userservice.dispatch.repository.GdnRepository;
 import com.nector.userservice.dto.SalesHierarchyAnalyticsResponse;
 import com.nector.userservice.dto.VolumeAnalyticsResponse;
@@ -41,6 +42,7 @@ public class VolumeAnalyticsService {
     private final CartRepository cartRepository;
     private final PaymentApprovalRepository paymentApprovalRepository;
     private final SalesHierarchyValidationService hierarchyService;
+    private final GdnWeightCalculator weightCalculator;
 
     @Transactional(readOnly = true)
     public VolumeAnalyticsResponse getVolumeAnalyticsData(String period, Long salespersonId, Long distributorId) {
@@ -192,12 +194,7 @@ public class VolumeAnalyticsService {
 
     private BigDecimal getTotalWeightKgBySalespersonIds(LocalDate start, LocalDate end, List<Long> ids) {
         var orders = orderRepository.findGdnOrdersBySalespersonIdsAndCreatedAtBetween(ids, toDateTime(start), toEndOfDay(end));
-        return orders.stream()
-                .map(order -> gdnRepository.findByOrderId(order.getId()))
-                .filter(Optional::isPresent)
-                .map(Optional::get)
-                .map(gdn -> gdn.getTotalWeight() != null ? gdn.getTotalWeight() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return weightCalculator.totalKg(gdnsOf(orders));
     }
 
     private VolumeAnalyticsResponse.VolumeMetrics getVolumeMetrics(LocalDate start, LocalDate end, Long salespersonId, Long distributorId) {
@@ -304,12 +301,7 @@ public class VolumeAnalyticsService {
         // Get GDN_GENERATED orders and sum their totalWeight from GDN records
         var orders = orderRepository.findGdnOrdersByCreatedAtBetween(toDateTime(start), toEndOfDay(end));
 
-        return orders.stream()
-                .map(order -> gdnRepository.findByOrderId(order.getId()))
-                .filter(Optional::isPresent)
-                .map(Optional::get)
-                .map(gdn -> gdn.getTotalWeight() != null ? gdn.getTotalWeight() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return weightCalculator.totalKg(gdnsOf(orders));
     }
 
     private BigDecimal getTotalWeightKgBySalesperson(LocalDate start, LocalDate end, Long salespersonId) {
@@ -317,12 +309,7 @@ public class VolumeAnalyticsService {
 
         var orders = orderRepository.findGdnOrdersBySalespersonAndCreatedAtBetween(salespersonId, toDateTime(start), toEndOfDay(end));
 
-        return orders.stream()
-                .map(order -> gdnRepository.findByOrderId(order.getId()))
-                .filter(Optional::isPresent)
-                .map(Optional::get)
-                .map(gdn -> gdn.getTotalWeight() != null ? gdn.getTotalWeight() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return weightCalculator.totalKg(gdnsOf(orders));
     }
 
     private BigDecimal getTotalWeightKgByDistributor(LocalDate start, LocalDate end, Long distributorId) {
@@ -330,12 +317,16 @@ public class VolumeAnalyticsService {
 
         var orders = orderRepository.findGdnOrdersByDistributorAndCreatedAtBetween(distributorId, toDateTime(start), toEndOfDay(end));
 
+        return weightCalculator.totalKg(gdnsOf(orders));
+    }
+
+    /** The GDN of each order, where it has one. */
+    private List<Gdn> gdnsOf(List<com.nector.userservice.model.OrderWithSalesPerson> orders) {
         return orders.stream()
                 .map(order -> gdnRepository.findByOrderId(order.getId()))
                 .filter(Optional::isPresent)
                 .map(Optional::get)
-                .map(gdn -> gdn.getTotalWeight() != null ? gdn.getTotalWeight() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .collect(Collectors.toList());
     }
 
     private LocalDateTime toDateTime(LocalDate date) {

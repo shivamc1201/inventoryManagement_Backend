@@ -1,12 +1,10 @@
 package com.nector.userservice.service;
 
 import com.nector.userservice.dispatch.entity.Gdn;
-import com.nector.userservice.dispatch.entity.GdnItem;
 import com.nector.userservice.dispatch.repository.GdnRepository;
 import com.nector.userservice.dto.VolumeSummaryResponse;
 import com.nector.userservice.dto.VolumeSummaryResponse.Period;
 import com.nector.userservice.model.FinishedProduct;
-import com.nector.userservice.repository.FinishedProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,10 +16,7 @@ import java.time.Month;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.UnaryOperator;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -34,28 +29,20 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class VolumeSummaryService {
 
-    private static final Pattern WEIGHT_IN_NAME =
-            Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*kgs?\\b", Pattern.CASE_INSENSITIVE);
-
     private final GdnRepository gdnRepository;
-    private final FinishedProductRepository finishedProductRepository;
+    private final GdnWeightCalculator weightCalculator;
 
     @Transactional(readOnly = true)
     public VolumeSummaryResponse getSummary() {
         List<Gdn> gdns = gdnRepository.findAllWithItems();
-
-        List<Long> productIds = gdns.stream()
-                .flatMap(gdn -> gdn.getGdnItems().stream())
-                .map(GdnItem::getItemId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .collect(Collectors.toList());
-        Map<Long, FinishedProduct> products = finishedProductRepository.findAllById(productIds).stream()
-                .collect(Collectors.toMap(FinishedProduct::getId, product -> product));
+        Map<Long, FinishedProduct> products = weightCalculator.productsOf(gdns);
 
         List<Dispatch> dispatches = gdns.stream()
                 .filter(gdn -> gdn.getGdnDate() != null)
-                .map(gdn -> toDispatch(gdn, products))
+                .map(gdn -> {
+                    GdnWeightCalculator.Weight weight = weightCalculator.weigh(gdn, products);
+                    return new Dispatch(gdn.getGdnDate().toLocalDate(), weight.kg(), weight.bagsWithoutWeight());
+                })
                 .collect(Collectors.toList());
 
         return summarise(dispatches, LocalDate.now());
@@ -63,44 +50,6 @@ public class VolumeSummaryService {
 
     /** One GDN's volume. */
     record Dispatch(LocalDate date, BigDecimal weightKg, long bagsWithoutWeight) {
-    }
-
-    private Dispatch toDispatch(Gdn gdn, Map<Long, FinishedProduct> products) {
-        BigDecimal weightKg = BigDecimal.ZERO;
-        long bagsWithoutWeight = 0;
-        for (GdnItem item : gdn.getGdnItems()) {
-            int bags = item.getNoOfUnitsDispatch() == null ? 0 : item.getNoOfUnitsDispatch();
-            FinishedProduct product = products.get(item.getItemId());
-            BigDecimal perBag = weightPerBag(item.getWeightPerUnit(), item.getItemDescription(),
-                    product == null ? null : product.getWeight());
-            if (perBag == null) {
-                bagsWithoutWeight += bags;
-            } else {
-                weightKg = weightKg.add(perBag.multiply(BigDecimal.valueOf(bags)));
-            }
-        }
-        return new Dispatch(gdn.getGdnDate().toLocalDate(), weightKg, bagsWithoutWeight);
-    }
-
-    /**
-     * Weight of one bag in kg, or null when it isn't known. A saved weight of exactly 1 is the old
-     * "unknown" default, so it is only trusted when the product list also says 1.
-     */
-    static BigDecimal weightPerBag(BigDecimal savedOnGdn, String itemName, BigDecimal productWeight) {
-        if (isPositive(savedOnGdn) && savedOnGdn.compareTo(BigDecimal.ONE) != 0) {
-            return savedOnGdn;
-        }
-        if (itemName != null) {
-            Matcher matcher = WEIGHT_IN_NAME.matcher(itemName);
-            if (matcher.find()) {
-                return new BigDecimal(matcher.group(1));
-            }
-        }
-        return isPositive(productWeight) ? productWeight : null;
-    }
-
-    private static boolean isPositive(BigDecimal value) {
-        return value != null && value.signum() > 0;
     }
 
     static VolumeSummaryResponse summarise(List<Dispatch> dispatches, LocalDate today) {

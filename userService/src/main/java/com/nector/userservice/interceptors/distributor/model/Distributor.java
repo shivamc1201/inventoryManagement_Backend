@@ -124,6 +124,13 @@ public class Distributor {
         return firstName == null ? "" : firstName.trim();
     }
 
+    /**
+     * Older records saved the name as "<firm> null". Used only to show such a saved name; nothing is rewritten.
+     */
+    public static String withoutNullSuffix(String savedName) {
+        return savedName == null ? null : savedName.replaceAll("(\\s+null)+\\s*$", "").trim();
+    }
+
     @PrePersist
     protected void onCreate() {
         createdOn = LocalDateTime.now();

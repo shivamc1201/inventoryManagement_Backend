@@ -1,5 +1,7 @@
 package com.nector.userservice.interceptors.reports.service.impl;
 
+import com.nector.userservice.interceptors.distributor.model.Distributor;
+import com.nector.userservice.interceptors.distributor.repository.DistributorRepository;
 import com.nector.userservice.interceptors.reports.dto.ReportFilterRequest;
 import com.nector.userservice.interceptors.reports.dto.SalesOrderRowDto;
 import com.nector.userservice.interceptors.reports.service.SalesOrdersReportService;
@@ -30,6 +32,7 @@ public class SalesOrdersReportServiceImpl implements SalesOrdersReportService {
 
     private final OrderTrackingRepository orderTrackingRepository;
     private final CartRepository cartRepository;
+    private final DistributorRepository distributorRepository;
 
     @Override
     public Page<SalesOrderRowDto> getOrderGrid(ReportFilterRequest filter) {
@@ -40,9 +43,12 @@ public class SalesOrdersReportServiceImpl implements SalesOrdersReportService {
                 ? orderTrackingRepository.findByDistributorIdAndDateRangeUnpaged(filter.getDistributorId(), from, to)
                 : orderTrackingRepository.findAllByDateRangeUnpaged(from, to);
 
-        List<SalesOrderRowDto> nonCompleted = all.stream()
+        List<OrderTracking> open = all.stream()
                 .filter(o -> !"COMPLETED".equals(computeStatus(o)))
-                .map(this::toRowDto)
+                .collect(java.util.stream.Collectors.toList());
+        Map<Long, String> firmNames = firmNamesOf(open);
+        List<SalesOrderRowDto> nonCompleted = open.stream()
+                .map(o -> toRowDto(o, firmNames))
                 .collect(java.util.stream.Collectors.toList());
 
         int start = filter.getPage() * filter.getSize();
@@ -53,12 +59,26 @@ public class SalesOrdersReportServiceImpl implements SalesOrdersReportService {
                 PageRequest.of(filter.getPage(), filter.getSize()), nonCompleted.size());
     }
 
-    private SalesOrderRowDto toRowDto(OrderTracking o) {
+    /** The current firm name of each distributor, because the name saved on an old order can end in "null". */
+    private Map<Long, String> firmNamesOf(List<OrderTracking> orders) {
+        List<Long> ids = orders.stream().map(OrderTracking::getDistributorId)
+                .filter(java.util.Objects::nonNull).distinct().collect(java.util.stream.Collectors.toList());
+        Map<Long, String> names = new HashMap<>();
+        for (Distributor distributor : distributorRepository.findAllById(ids)) {
+            if (!distributor.displayName().isEmpty()) {
+                names.put(distributor.getId(), distributor.displayName());
+            }
+        }
+        return names;
+    }
+
+    private SalesOrderRowDto toRowDto(OrderTracking o, Map<Long, String> firmNames) {
         return SalesOrderRowDto.builder()
                 .id(o.getId())
                 .orderNumber(o.getOrderNumber())
                 .distributorId(o.getDistributorId())
-                .distributorName(o.getDistributorName())
+                .distributorName(firmNames.getOrDefault(o.getDistributorId(),
+                        Distributor.withoutNullSuffix(o.getDistributorName())))
                 .orderDate(o.getOrderDate())
                 .totalAmount(o.getTotalAmount())
                 .currentStatus(computeStatus(o))

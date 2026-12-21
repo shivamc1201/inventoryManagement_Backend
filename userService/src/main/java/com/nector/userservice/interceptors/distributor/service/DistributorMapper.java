@@ -9,7 +9,10 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 
 @Component
+@lombok.RequiredArgsConstructor
 public class DistributorMapper {
+
+    private final com.nector.userservice.auth.PasswordService passwords;
     
     public Distributor toEntity(DistributorRequestDTO dto) {
         Distributor distributor = new Distributor();
@@ -28,7 +31,7 @@ public class DistributorMapper {
         distributor.setGstNumber(dto.getGstNumber());
         distributor.setStatus(dto.getStatus());
         distributor.setUsername(dto.getUsername());
-        distributor.setPassword(dto.getPassword());
+        distributor.setPassword(passwords.hash(dto.getPassword()));
         distributor.setAccountName(dto.getAccountName());
         distributor.setAccountNumber(dto.getAccountNumber());
         distributor.setIfsc(dto.getIfsc());
@@ -107,7 +110,7 @@ public class DistributorMapper {
         entity.setStatus(dto.getStatus());
         // Blank means "keep the current password" (clients never receive it, so they cannot echo it back)
         if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
-            entity.setPassword(dto.getPassword());
+            entity.setPassword(passwords.hash(dto.getPassword()));
         }
         entity.setUsername(dto.getUsername());
         entity.setAccountName(dto.getAccountName());

@@ -76,7 +76,10 @@ public enum Features {
     REPORT_SALES_ORDERS("Sales Orders", "/reports/sales-orders"),
     REPORT_DISPATCH("Dispatch & Delivery", "/reports/dispatch"),
     REPORT_INVENTORY_ISSUES("Inventory Issues", "/reports/inventory-issues"),
-    REPORT_SCRAP("Scrap Management", "/reports/scrap");
+    REPORT_SCRAP("Scrap Management", "/reports/scrap"),
+
+    // --- System ---
+    AUDIT_LOGS("Audit Logs", "/audit-logs");
 
     // Getters
     // --- Enum Attributes ---

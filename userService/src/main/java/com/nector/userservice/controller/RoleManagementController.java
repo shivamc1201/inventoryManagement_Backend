@@ -1,5 +1,6 @@
 package com.nector.userservice.controller;
 
+import com.nector.userservice.auth.AccountGuard;
 import com.nector.userservice.dto.CreateRoleRequest;
 import com.nector.userservice.dto.RoleResponse;
 import com.nector.userservice.enums.RoleCategory;
@@ -26,6 +27,7 @@ public class RoleManagementController {
 
     private final RoleManagementService roleManagementService;
     private final RoleRepository roleRepository;
+    private final AccountGuard accountGuard;
 
     @PostMapping("/create")
     @Operation(summary = "Create a new role", description = "Creates a new role type that can be assigned to users")
@@ -64,6 +66,7 @@ public class RoleManagementController {
             @RequestParam Long userId,
             @RequestParam String roleType) {
         log.info("Entering assignRoleToUser() - userId: {}, roleType: {}", userId, roleType);
+        accountGuard.checkStaffAccountChange(userId, roleType);
         roleManagementService.assignRoleToUser(userId, roleType);
         log.info("Exiting assignRoleToUser() - role {} assigned to userId: {}", roleType, userId);
         return ResponseEntity.ok("Role assigned successfully: " + roleType);
@@ -76,6 +79,7 @@ public class RoleManagementController {
             @RequestParam Long userId,
             @RequestParam String roleType) {
         log.info("Entering removeRoleFromUser() - userId: {}, roleType: {}", userId, roleType);
+        accountGuard.checkStaffAccountChange(userId, roleType);
         roleManagementService.removeRoleFromUser(userId, roleType);
         log.info("Exiting removeRoleFromUser() - role {} removed from userId: {}", roleType, userId);
         return ResponseEntity.ok("Role removed successfully");

@@ -1,5 +1,7 @@
 package com.nector.userservice.service;
 
+import com.nector.userservice.audit.AuditService;
+import com.nector.userservice.audit.AuditEvent;
 import com.nector.userservice.dto.cart.AddToCartRequest;
 import com.nector.userservice.dto.cart.CartItemResponse;
 import com.nector.userservice.dto.cart.CartResponse;
@@ -43,6 +45,7 @@ import java.util.stream.Collectors;
 public class CartService {
 
     private final CartRepository cartRepository;
+    private final AuditService auditService;
     private final CartItemRepository cartItemRepository;
     private final FinishedProductRepository finishedProductRepository;
     private final ProformaInvoiceService proformaInvoiceService;
@@ -356,6 +359,10 @@ public class CartService {
         cart.setStatus(Cart.CartStatus.APPROVED);
         long saveStart = System.currentTimeMillis();
         Cart updatedCart = cartRepository.save(cart);
+        auditService.record(AuditEvent.of("ORDERS.ORDER.APPROVE").entity("Cart", cartId, "Order #" + cartId)
+                .description("Approved order #" + cartId + (cart.getDistributorName() != null ? " of " + cart.getDistributorName() : "")
+                        + " (Rs " + totalAmount + ")")
+                .distributor(cart.getDistributorId()));
         updateOrderTrackingSync(updatedCart);
         generateProformaInvoiceSync(cartId, updatedCart.getId());
         CartResponse response = mapToResponseFast(updatedCart);
@@ -521,6 +528,8 @@ public class CartService {
         cart.setStatus(Cart.CartStatus.DISMISSED);
         cart.setDismissReason(reason);
         cartRepository.save(cart);
+        auditService.record(AuditEvent.of("ORDERS.ORDER.DISMISS").entity("Cart", cartId, "Order #" + cartId)
+                .description("Rejected order #" + cartId).comments(reason).distributor(cart.getDistributorId()));
         
         // Update Order Tracking Step 3: Cancelled (Sales Rejection)
         try {

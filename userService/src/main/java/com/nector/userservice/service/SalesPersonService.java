@@ -1,5 +1,10 @@
 package com.nector.userservice.service;
 
+import com.nector.userservice.audit.AuditService;
+import com.nector.userservice.audit.AuditEvent;
+import com.nector.userservice.auth.AccountType;
+import com.nector.userservice.auth.SessionService;
+import com.nector.userservice.common.UserStatus;
 import com.nector.userservice.dto.SalesPersonCreateRequest;
 import com.nector.userservice.dto.SalesPersonResponse;
 import com.nector.userservice.dto.SalesPersonUpdateRequest;
@@ -23,6 +28,9 @@ public class SalesPersonService {
 
     private final SalesPersonRepository salesPersonRepository;
     private final SalesHierarchyValidationService validationService;
+    private final SessionService sessionService;
+    private final AuditService auditService;
+    private final com.nector.userservice.auth.PasswordService passwords;
 
     public SalesPersonResponse createSalesPerson(SalesPersonCreateRequest request) throws BadRequestException {
         log.info("Creating salesperson with name: {}, role: {}, managerId: {}", 
@@ -58,7 +66,7 @@ public class SalesPersonService {
         
         // User account fields
         salesPerson.setUsername(request.getUsername());
-        salesPerson.setPassword(request.getPassword()); // TODO: Add password encoding
+        salesPerson.setPassword(passwords.hash(request.getPassword()));
         salesPerson.setStatus(request.getStatus());
         salesPerson.setFirstName(request.getFirstName());
         salesPerson.setLastName(request.getLastName());
@@ -122,6 +130,13 @@ public class SalesPersonService {
             validationService.validateManagerAssignment(existing.getRole(), request.getManagerId());
         }
 
+        // A new password, a new role or deactivation signs the salesperson out
+        boolean newPassword = request.getPassword() != null && !request.getPassword().isBlank();
+        boolean signOut = (newPassword && !passwords.matches(request.getPassword(), existing.getPassword()))
+                || (request.getRole() != null && request.getRole() != existing.getRole())
+                || (request.getStatus() != null && request.getStatus() != existing.getStatus()
+                        && request.getStatus() != UserStatus.ACTIVE);
+
         // Basic salesperson info
         if (request.getName() != null) {
             existing.setName(request.getName());
@@ -143,8 +158,8 @@ public class SalesPersonService {
         if (request.getUsername() != null) {
             existing.setUsername(request.getUsername());
         }
-        if (request.getPassword() != null) {
-            existing.setPassword(request.getPassword()); // TODO: Add password encoding
+        if (newPassword) {
+            existing.setPassword(passwords.hash(request.getPassword()));
         }
         if (request.getStatus() != null) {
             existing.setStatus(request.getStatus());
@@ -201,6 +216,11 @@ public class SalesPersonService {
 
         SalesPerson saved = salesPersonRepository.save(existing);
         log.info("Updated salesperson with ID: {}", saved.getId());
+        if (signOut) {
+            sessionService.endAll(AccountType.SALESPERSON, id, "ACCOUNT_CHANGED");
+        }
+        auditService.record(AuditEvent.of("HR.SALESPERSON.UPDATE").entity("SalesPerson", id, saved.getUsername())
+                .description("Edited salesperson " + saved.getName() + " (" + saved.getUsername() + ")"));
 
         propagateChangesToOrders(saved);
 
@@ -217,6 +237,9 @@ public class SalesPersonService {
 
         existing.setActive(false);
         salesPersonRepository.save(existing);
+        sessionService.endAll(AccountType.SALESPERSON, id, "ACCOUNT_DELETED");
+        auditService.record(AuditEvent.of("HR.SALESPERSON.DELETE").entity("SalesPerson", id, existing.getUsername())
+                .description("Deactivated salesperson " + existing.getName() + " (" + existing.getUsername() + ")"));
         log.info("Soft deleted salesperson with ID: {}", id);
     }
 

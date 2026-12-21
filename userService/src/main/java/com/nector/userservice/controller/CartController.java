@@ -1,5 +1,6 @@
 package com.nector.userservice.controller;
 
+import com.nector.userservice.auth.AccountGuard;
 import com.nector.userservice.dto.cart.AddToCartRequest;
 import com.nector.userservice.dto.cart.CartResponse;
 import com.nector.userservice.dto.cart.PlaceOrderRequest;
@@ -25,6 +26,7 @@ import java.util.Map;
 public class CartController {
     
     private final CartService cartService;
+    private final AccountGuard accountGuard;
     private final ProformaInvoiceService proformaInvoiceService;
 
     @PostMapping("/items")
@@ -92,6 +94,7 @@ public class CartController {
     @DeleteMapping("/{cartId}/dismiss")
     public ResponseEntity<Map<String, String>> dismissCart(@PathVariable Long cartId, @RequestBody DismissCartRequest request) {
         log.info("Dismissing cart: {} with reason: {}", cartId, request.getReason());
+        accountGuard.checkSalesOrderAction(cartId);
         try {
             cartService.dismissCart(cartId, request.getReason());
             Map<String, String> response = new HashMap<>();

@@ -1,6 +1,7 @@
 package com.nector.userservice.exception;
 
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import com.nector.userservice.auth.AccessRefusedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -15,7 +16,13 @@ import java.util.Map;
 
 @ControllerAdvice
 public class GlobalExceptionHandler {
-    
+
+    @ExceptionHandler(AccessRefusedException.class)
+    public ResponseEntity<Map<String, String>> handleAccessRefused(AccessRefusedException ex) {
+        return ResponseEntity.status(ex.getStatus())
+                .body(Map.of("code", ex.getCode(), "error", ex.getMessage()));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handleValidationExceptions(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new HashMap<>();

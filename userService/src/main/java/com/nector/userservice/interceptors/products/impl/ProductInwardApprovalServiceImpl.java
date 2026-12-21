@@ -1,5 +1,7 @@
 package com.nector.userservice.interceptors.products.impl;
 
+import com.nector.userservice.audit.AuditService;
+import com.nector.userservice.audit.AuditEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nector.userservice.exception.MachinePartNotFoundException;
@@ -42,6 +44,7 @@ import java.util.Map;
 public class ProductInwardApprovalServiceImpl implements ProductInwardApprovalService {
 
     private final ProductInwardApprovalRepository approvalRepository;
+    private final AuditService auditService;
     private final RawProductRepository rawProductRepository;
     private final PromotionalItemRepository promotionalItemRepository;
     private final ScrapItemRepository scrapItemRepository;
@@ -142,6 +145,10 @@ public class ProductInwardApprovalServiceImpl implements ProductInwardApprovalSe
         approval.setReviewedOn(LocalDateTime.now());
         approval.setReviewComments(comments);
         approvalRepository.save(approval);
+        auditService.record(AuditEvent.of("INVENTORY.INWARD." + action)
+                .entity("ProductInwardApproval", approvalId, null)
+                .description(("APPROVE".equals(action) ? "Approved" : "Rejected") + " inward request #" + approvalId)
+                .comments(comments));
 
         response.put("approvalId", approvalId);
         response.put("action", action);

@@ -1,5 +1,6 @@
 package com.nector.userservice.controller;
 
+import com.nector.userservice.auth.AccountGuard;
 import com.nector.userservice.common.UserStatus;
 import com.nector.userservice.common.UserUpdateRequest;
 import com.nector.userservice.common.features.Features;
@@ -33,6 +34,7 @@ public class UserPermissionController {
 
     private final UserRepository userRepository;
     private final UserService userService;
+    private final AccountGuard accountGuard;
 
     @GetMapping("/all-features")
     @Operation(summary = "Get all features", description = "Retrieves all available features in the system")
@@ -73,6 +75,7 @@ public class UserPermissionController {
             @PathVariable Long userId,
             @Valid @RequestBody UserUpdateRequest request) {
         log.info("Entering updateUser() for userId: {}", userId);
+        accountGuard.checkStaffAccountChange(userId, request.getRoleType());
         try {
             User updatedUser = userService.updateUser(userId, request);
             log.info("Exiting updateUser() - updated user: {}", updatedUser.getUsername());
@@ -94,6 +97,7 @@ public class UserPermissionController {
     @ApiResponse(responseCode = "200", description = "User suspended successfully")
     public ResponseEntity<?> removalOfUser(@PathVariable Long userId) {
         log.info("Entering removalOfUser() - suspending userId: {}", userId);
+        accountGuard.checkStaffAccountChange(userId, null);
         try {
             User updatedUser = userService.suspendUser(userId);
             log.info("Exiting removalOfUser() - suspended user: {}", updatedUser.getUsername());
@@ -113,6 +117,7 @@ public class UserPermissionController {
     @ApiResponse(responseCode = "404", description = "User not found")
     public ResponseEntity<?> deleteUser(@PathVariable Long userId) {
         log.info("Entering deleteUser() - permanently deleting userId: {}", userId);
+        accountGuard.checkStaffAccountChange(userId, null);
         try {
             userService.deleteUser(userId);
             log.info("Exiting deleteUser() - deleted userId: {}", userId);

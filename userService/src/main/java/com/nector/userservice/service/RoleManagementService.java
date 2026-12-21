@@ -1,5 +1,9 @@
 package com.nector.userservice.service;
 
+import com.nector.userservice.audit.AuditService;
+import com.nector.userservice.audit.AuditEvent;
+import com.nector.userservice.auth.AccountType;
+import com.nector.userservice.auth.SessionService;
 import com.nector.userservice.common.UserStatus;
 import com.nector.userservice.enums.RoleCategory;
 import com.nector.userservice.model.Role;
@@ -23,6 +27,8 @@ public class RoleManagementService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final UserApprovalRepository userApprovalRepository;
+    private final SessionService sessionService;
+    private final AuditService auditService;
 
     @Transactional
     public void assignRoleToUser(Long userId, String roleType) {
@@ -34,7 +40,11 @@ public class RoleManagementService {
         Role role = roleRepository.findByRoleType(roleType)
             .orElseThrow(() -> new RuntimeException("Role not found: " + roleType));
 
-        user.getRoles().add(role);
+        if (user.getRoles().add(role)) {
+            sessionService.endAll(AccountType.USER, userId, "ROLE_CHANGED");
+        }
+        auditService.record(AuditEvent.of("USERS.ROLE.ASSIGN").entity("User", userId, user.getUsername())
+                .description("Assigned role " + roleType + " to user " + user.getUsername()));
         user.setStatus(UserStatus.ACTIVE);
 
         UserApproval approval = userApprovalRepository.findByUser(user)
@@ -61,8 +71,13 @@ public class RoleManagementService {
         Role role = roleRepository.findByRoleType(roleType)
             .orElseThrow(() -> new RuntimeException("Role not found: " + roleType));
 
-        user.getRoles().remove(role);
+        boolean removed = user.getRoles().remove(role);
         userRepository.save(user);
+        if (removed) {
+            sessionService.endAll(AccountType.USER, userId, "ROLE_CHANGED");
+        }
+        auditService.record(AuditEvent.of("USERS.ROLE.REMOVE").entity("User", userId, user.getUsername())
+                .description("Removed role " + roleType + " from user " + user.getUsername()));
 
         log.info("Exiting removeRoleFromUser() - Role removed successfully for userId: {}, roleType: {}", userId, roleType);
     }
@@ -78,6 +93,8 @@ public class RoleManagementService {
         RoleCategory category = roleCategory != null ? roleCategory : RoleCategory.USER;
         Role role = new Role(roleType, name != null ? name : roleType, description, category);
         Role saved = roleRepository.save(role);
+        auditService.record(AuditEvent.of("USERS.ROLE.CREATE").entity("Role", saved.getId(), roleType)
+                .description("Created role " + roleType));
 
         log.info("Created new role: {}", roleType);
         return saved;

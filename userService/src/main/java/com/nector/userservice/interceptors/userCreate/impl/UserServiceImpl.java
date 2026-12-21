@@ -22,6 +22,7 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final SalesPersonRepository salesPersonRepository;
     private final PendingOnboardingRequestRepository pendingRepo;
+    private final com.nector.userservice.auth.PasswordService passwords;
 
     @Override
     @Transactional
@@ -35,7 +36,7 @@ public class UserServiceImpl implements UserService {
         pending.setUserOnboardingType(request.getUserOnboardingType());
         pending.setUsername(request.getUsername());
         pending.setEmail(request.getEmail());
-        pending.setPassword(request.getPassword());
+        pending.setPassword(passwords.hash(request.getPassword()));
         pending.setStatus(request.getStatus());
         pending.setFirstName(request.getFirstName());
         pending.setLastName(request.getLastName());

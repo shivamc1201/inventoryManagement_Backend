@@ -1,5 +1,7 @@
 package com.nector.userservice.interceptors.products.impl;
 
+import com.nector.userservice.audit.AuditService;
+import com.nector.userservice.audit.AuditEvent;
 import com.nector.userservice.interceptors.products.service.ScrapOutwardApprovalService;
 import com.nector.userservice.model.OutwardItemTransaction;
 import com.nector.userservice.model.ScrapOutwardApproval;
@@ -30,6 +32,7 @@ public class ScrapOutwardApprovalServiceImpl implements ScrapOutwardApprovalServ
     private static final String SALE_FROM_SCRAP_LEDGER = "Sale From Scrap";
 
     private final ScrapOutwardApprovalRepository approvalRepository;
+    private final AuditService auditService;
     private final TransactionLedgerRepository ledgerRepository;
     private final TransactionVoucherService voucherService;
 
@@ -83,6 +86,10 @@ public class ScrapOutwardApprovalServiceImpl implements ScrapOutwardApprovalServ
         approval.setReviewedOn(LocalDateTime.now());
         approval.setReviewComments(comments);
         approvalRepository.save(approval);
+        auditService.record(AuditEvent.of("INVENTORY.SCRAP_OUTWARD." + action)
+                .entity("ScrapOutwardApproval", approvalId, null)
+                .description(("APPROVE".equals(action) ? "Approved" : "Rejected") + " scrap outward request #" + approvalId)
+                .comments(comments));
 
         response.put("approvalId", approvalId);
         response.put("action", action);

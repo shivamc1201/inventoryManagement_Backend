@@ -1,5 +1,14 @@
 package com.nector.userservice.interceptors.userLogin.impl;
 
+import com.nector.userservice.audit.ActorInfo;
+import com.nector.userservice.audit.AuditEvent;
+import com.nector.userservice.audit.AuditService;
+import com.nector.userservice.audit.AuditContext;
+import com.nector.userservice.auth.AccountType;
+import com.nector.userservice.auth.LoginThrottle;
+import com.nector.userservice.auth.PasswordService;
+import com.nector.userservice.auth.PasswordService.AccountTable;
+import com.nector.userservice.auth.SessionService;
 import com.nector.userservice.common.BaseLoginResponse;
 import com.nector.userservice.common.UserStatus;
 import com.nector.userservice.common.features.Features;
@@ -41,12 +50,21 @@ public class LoginServiceImpl implements LoginService {
     private final DistributorRepository distributorRepository;
     private final SalesPersonRepository salesPersonRepository;
     private final RoleFeaturePermissionRepository roleFeaturePermissionRepository;
+    private final SessionService sessionService;
+    private final AuditService auditService;
+    private final PasswordService passwords;
+    private final LoginThrottle throttle;
 
-    private static final Set<String> ADMIN_ROLES = Set.of("ADMIN", "SUPER_ADMIN", "DISPATCH");
+    /** The one message for an unknown username and a wrong password, so neither can be told from the other. */
+    static final String BAD_CREDENTIALS = "Invalid username or password";
+
+    // Only these get every feature automatically. Every other role, DISPATCH included, gets what User Rights grants.
+    private static final Set<String> ADMIN_ROLES = Set.of("ADMIN", "SUPER_ADMIN");
 
     @Override
     public BaseLoginResponse authenticate(LoginRequest request) {
         log.info("Login attempt for {}", request.getUsername());
+        throttle.checkAllowed(request.getUsername(), AuditContext.clientIp());
 
         Optional<Distributor> distOpt = distributorRepository.findByUsername(request.getUsername());
         if (distOpt.isPresent()) {
@@ -66,16 +84,26 @@ public class LoginServiceImpl implements LoginService {
         }
 
         log.warn("Username not found {}", request.getUsername());
-        throw new RuntimeException("Username not available");
+        passwords.spendTime(request.getPassword());
+        throttle.recordFailure(request.getUsername(), AuditContext.clientIp());
+        auditService.record(AuditEvent.of("AUTH.LOGIN_FAILED").asActor(ActorInfo.anonymous(request.getUsername()))
+                .description("Sign-in failed: unknown username").failed("Unknown username"));
+        throw new RuntimeException(BAD_CREDENTIALS);
     }
 
     private LoginResponse authenticateSalesPersonFromTable(SalesPerson salesPerson, LoginRequest request) {
+        if (!passwords.matches(request.getPassword(), salesPerson.getPassword())) {
+            throttle.recordFailure(request.getUsername(), AuditContext.clientIp());
+            auditFailedLogin(request, AccountType.SALESPERSON, salesPerson.getId(), salesPerson.getName(), "Wrong password");
+            throw new RuntimeException(BAD_CREDENTIALS);
+        }
+        // Only someone who knows the password is told the account is switched off.
         if (salesPerson.getStatus() != UserStatus.ACTIVE) {
+            auditFailedLogin(request, AccountType.SALESPERSON, salesPerson.getId(), salesPerson.getName(), "Account inactive");
             throw new RuntimeException("Salesperson account inactive");
         }
-        if (!salesPerson.getPassword().equals(request.getPassword())) {
-            throw new RuntimeException("Invalid password");
-        }
+        throttle.recordSuccess(request.getUsername(), AuditContext.clientIp());
+        passwords.upgrade(AccountTable.SALES_PERSONS, salesPerson.getId(), request.getPassword(), salesPerson.getPassword());
 
         String roleType = convertSalesRoleToString(salesPerson.getRole());
         List<Object> featureDetails = getSalesPersonFeatures();
@@ -87,7 +115,15 @@ public class LoginServiceImpl implements LoginService {
                 "Login successful for Salesperson " + request.getUsername(),
                 roleType, salesPerson.getId(), featureDetails, featureNames, "LOGGED_IN");
         response.setName(salesPerson.getFirstName() + " " + salesPerson.getLastName());
+        response.setToken(accessTokenOf(sessionService.start(AccountType.SALESPERSON, salesPerson.getId(),
+                request.getUsername(), response.getName(), roleType)));
         return response;
+    }
+
+    private void auditFailedLogin(LoginRequest request, AccountType type, Long id, String name, String reason) {
+        auditService.record(AuditEvent.of("AUTH.LOGIN_FAILED")
+                .asActor(new ActorInfo(type.name(), id, request.getUsername(), name, null, null))
+                .description("Sign-in failed for " + request.getUsername() + ": " + reason).failed(reason));
     }
 
     private String convertSalesRoleToString(SalesRole salesRole) {
@@ -103,12 +139,18 @@ public class LoginServiceImpl implements LoginService {
     }
 
     private LoginResponse authenticateNormalUser(User user, LoginRequest request) {
+        if (!passwords.matches(request.getPassword(), user.getPassword())) {
+            throttle.recordFailure(request.getUsername(), AuditContext.clientIp());
+            auditFailedLogin(request, AccountType.USER, user.getId(), user.getFirstName() + " " + user.getLastName(), "Wrong password");
+            throw new RuntimeException(BAD_CREDENTIALS);
+        }
+        // Only someone who knows the password is told the account is switched off.
         if (user.getStatus() != UserStatus.ACTIVE) {
+            auditFailedLogin(request, AccountType.USER, user.getId(), user.getFirstName() + " " + user.getLastName(), "Account inactive");
             throw new RuntimeException("Username inactive, Contact ADMIN");
         }
-        if (!user.getPassword().equals(request.getPassword())) {
-            throw new RuntimeException("Invalid password");
-        }
+        throttle.recordSuccess(request.getUsername(), AuditContext.clientIp());
+        passwords.upgrade(AccountTable.USERS, user.getId(), request.getPassword(), user.getPassword());
 
         user.setLoggedIn(true);
         user.setLastLoginTime(LocalDateTime.now());
@@ -152,18 +194,22 @@ public class LoginServiceImpl implements LoginService {
         Set<String> featureNames = features.stream().map(Features::name).collect(Collectors.toSet());
 
         return new LoginResponse(
-                null, "Bearer", request.getUsername(),
+                accessTokenOf(sessionService.start(AccountType.USER, user.getId(), request.getUsername(),
+                        user.getFirstName() + " " + user.getLastName(), user.getRoleType())), "Bearer", request.getUsername(),
                 "Login successful for User " + request.getUsername(),
                 user.getRoleType(), user.getId(), featureDetails, featureNames, "LOGGED_IN");
     }
 
     private DistributorLoginResponse authenticateDistributor(Distributor user, LoginRequest request) {
+        if (!passwords.matches(request.getPassword(), user.getPassword())) {
+            throttle.recordFailure(request.getUsername(), AuditContext.clientIp());
+            throw new RuntimeException(BAD_CREDENTIALS);
+        }
         if (user.getStatus() != DistributorStatus.ACTIVE) {
             throw new RuntimeException("Username inactive, Contact ADMIN");
         }
-        if (!user.getPassword().equals(request.getPassword())) {
-            throw new RuntimeException("Invalid password");
-        }
+        throttle.recordSuccess(request.getUsername(), AuditContext.clientIp());
+        passwords.upgrade(AccountTable.DISTRIBUTORS, user.getId(), request.getPassword(), user.getPassword());
 
         List<Object> featureDetails = List.of(
                 Map.of("displayName", "OrderDetails",  "name", "ORDER_DETAILS",  "path", "/order-details"),
@@ -180,6 +226,10 @@ public class LoginServiceImpl implements LoginService {
                 "Login successful for Distributor " + request.getUsername(),
                 user.getId(), "distributor", featureDetails, featureNames,
                 user.getFirstName(), user.getDistributorCode(), "LOGGED_IN");
+    }
+
+    private static String accessTokenOf(SessionService.IssuedTokens issued) {
+        return issued == null ? null : issued.accessToken();
     }
 
     private List<Object> getSalesPersonFeatures() {
@@ -199,6 +249,7 @@ public class LoginServiceImpl implements LoginService {
     @Override
     public BaseLoginResponse authenticateWithPermissions(LoginRequest request) {
         log.info("Unified login attempt for {}", request.getUsername());
+        throttle.checkAllowed(request.getUsername(), AuditContext.clientIp());
 
         Optional<Distributor> distOpt = distributorRepository.findByUsername(request.getUsername());
         if (distOpt.isPresent()) {

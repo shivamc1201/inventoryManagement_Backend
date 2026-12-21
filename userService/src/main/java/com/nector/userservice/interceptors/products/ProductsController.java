@@ -1,5 +1,6 @@
 package com.nector.userservice.interceptors.products;
 
+import com.nector.userservice.auth.CurrentActor;
 import com.nector.userservice.dto.inventory.StockUpdateRequest;
 import com.nector.userservice.interceptors.products.impl.UpdateMachinePart;
 import com.nector.userservice.interceptors.products.model.*;
@@ -663,7 +664,7 @@ public class ProductsController {
             @RequestBody InwardApprovalRequest request,
             @RequestHeader("Admin-Username") String adminUsername) {
         Map<String, Object> response = productInwardApprovalService.processApproval(
-                approvalId, request.getAction(), adminUsername, request.getComments());
+                approvalId, request.getAction(), CurrentActor.staffUsernameOr(adminUsername), request.getComments());
         return ResponseEntity.ok(response);
     }
 
@@ -683,7 +684,7 @@ public class ProductsController {
             @RequestBody InwardApprovalRequest request,
             @RequestHeader("Admin-Username") String adminUsername) {
         Map<String, Object> response = scrapOutwardApprovalService.processApproval(
-                approvalId, request.getAction(), adminUsername, request.getComments());
+                approvalId, request.getAction(), CurrentActor.staffUsernameOr(adminUsername), request.getComments());
         return ResponseEntity.ok(response);
     }
 

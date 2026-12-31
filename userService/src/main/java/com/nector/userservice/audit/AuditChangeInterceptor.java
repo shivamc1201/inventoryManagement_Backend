@@ -122,7 +122,8 @@ public class AuditChangeInterceptor implements Interceptor {
     }
 
     private static boolean isExcluded(String entityType) {
-        return entityType.contains("UserSession") || entityType.contains("AuditLog");
+        // Chat keeps its own history and admin access log; copying message text into the audit trail would expose it there.
+        return entityType.contains("UserSession") || entityType.contains("AuditLog") || entityType.startsWith("Chat");
     }
 
     private static boolean isSoftDelete(Map<String, EntityChange.Field> fields) {

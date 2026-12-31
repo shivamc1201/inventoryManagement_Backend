@@ -1,17 +1,20 @@
 package com.nector.userservice.interceptors.userLogout.impl;
 
+import com.nector.userservice.audit.AuditEvent;
+import com.nector.userservice.audit.AuditService;
+import com.nector.userservice.auth.AccountType;
+import com.nector.userservice.auth.AuthPrincipal;
+import com.nector.userservice.auth.CurrentActor;
+import com.nector.userservice.auth.SessionService;
 import com.nector.userservice.interceptors.userLogout.model.LogoutRequest;
 import com.nector.userservice.interceptors.userLogout.model.LogoutResponse;
 import com.nector.userservice.interceptors.userLogout.service.LogoutService;
 import com.nector.userservice.model.User;
-// import com.nector.userservice.model.UserSession;
 import com.nector.userservice.repository.UserRepository;
-// import com.nector.userservice.repository.UserSessionRepository;
 // import com.nector.userservice.service.JwtService; // JWT disabled
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-// import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -19,57 +22,50 @@ import org.springframework.stereotype.Service;
 public class LogoutServiceImpl implements LogoutService {
     
     private final UserRepository userRepository;
-    // private final UserSessionRepository userSessionRepository; // For future session management
+    private final SessionService sessionService;
+    private final AuditService auditService;
     // private final JwtService jwtService; // JWT disabled
-    
+
     @Override
-    // @Transactional // For future session management
     public LogoutResponse logoutUser(LogoutRequest request) {
         log.info("Entering logoutUser() for token");
-        
-        // Current implementation - expects username in token field
-        String username = request.getToken();
-        if (username == null || username.trim().isEmpty()) {
-            log.warn("Exiting logoutUser() - Invalid User");
-            throw new RuntimeException("Invalid user");
+
+        // With a session, the Authorization header says which login is ending; the body is ignored.
+        AuthPrincipal actor = CurrentActor.get().orElse(null);
+        if (actor != null) {
+            return endSession(actor);
         }
-        
-        /* FUTURE SESSION MANAGEMENT CODE - UNCOMMENT WHEN NEEDED
-        String token = request.getToken();
-        if (token == null || token.trim().isEmpty()) {
-            log.warn("Exiting logoutUser() - Invalid token");
-            throw new RuntimeException("Invalid token");
+
+        // No login to end (distributors have none, and an expired one is already over). Nothing is changed for a
+        // bare username: anyone could send one, so it must not switch another account's state.
+        log.info("Exiting logoutUser() - no session to end");
+        return new LogoutResponse("Logout successful", "LOGGED_OUT");
+    }
+
+    @Override
+    public LogoutResponse logoutWithRefreshToken(String refreshToken) {
+        sessionService.endByRefreshToken(refreshToken).ifPresent(session -> {
+            if (session.getAccountType() == AccountType.USER
+                    && !sessionService.hasActiveSession(AccountType.USER, session.getUserId())) {
+                userRepository.findById(session.getUserId()).ifPresent(user -> {
+                    user.setLoggedIn(false);
+                    userRepository.save(user);
+                });
+            }
+        });
+        return new LogoutResponse("Logout successful", "LOGGED_OUT");
+    }
+
+    private LogoutResponse endSession(AuthPrincipal actor) {
+        sessionService.end(actor.sessionId(), "LOGOUT");
+        auditService.record(AuditEvent.of("AUTH.LOGOUT").description("Signed out"));
+        if (actor.isStaff() && !sessionService.hasActiveSession(actor.accountType(), actor.accountId())) {
+            userRepository.findById(actor.accountId()).ifPresent(user -> {
+                user.setLoggedIn(false);
+                userRepository.save(user);
+            });
         }
-        
-        // Find and deactivate session
-        UserSession session = userSessionRepository.findBySessionTokenAndActiveTrue(token)
-            .orElseThrow(() -> new RuntimeException("Session not found or already expired"));
-        
-        session.setActive(false);
-        userSessionRepository.save(session);
-        
-        // Check if user has any other active sessions
-        boolean hasActiveSessions = !userSessionRepository.findByUserIdAndActiveTrue(session.getUserId()).isEmpty();
-        
-        // Update user login status only if no other active sessions
-        if (!hasActiveSessions) {
-            User user = userRepository.findById(session.getUserId())
-                .orElseThrow(() -> new RuntimeException("User not found"));
-            user.setLoggedIn(false);
-            userRepository.save(user);
-        }
-        */
-        
-        // Current force logout implementation
-        User user = userRepository.findByUsername(username)
-            .orElseThrow(() -> new RuntimeException("User not found"));
-        
-        user.setLoggedIn(false);
-        userRepository.save(user);
-        
-        LogoutResponse response = new LogoutResponse("Logout successful", "LOGGED_OUT");
-        
-        log.info("Exiting logoutUser() - Logout successful for username: {}", username);
-        return response;
+        log.info("Exiting logoutUser() - Logout successful for username: {}", actor.username());
+        return new LogoutResponse("Logout successful", "LOGGED_OUT");
     }
 }

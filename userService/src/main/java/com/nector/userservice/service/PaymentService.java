@@ -1,5 +1,7 @@
 package com.nector.userservice.service;
 
+import com.nector.userservice.audit.AuditService;
+import com.nector.userservice.audit.AuditEvent;
 import com.nector.userservice.dto.payment.*;
 import com.nector.userservice.interceptors.accounts.model.PaymentHistoryResponse;
 import com.nector.userservice.interceptors.accounts.model.PaymentHistoryWithRunningBalanceResponse;
@@ -53,6 +55,9 @@ public class PaymentService {
     
     @Autowired
     private DocumentNumberService documentNumberService;
+
+    @Autowired
+    private AuditService auditService;
     
     /**
      * Get current user ID from security context
@@ -148,9 +153,17 @@ public class PaymentService {
             
             // Update order tracking Step 6: Approved from Accounts
             updatePaymentApprovedStep(orderId);
+            auditService.record(AuditEvent.of("ACCOUNTS.PI.APPROVE").entity("Cart", orderId, "Order #" + orderId)
+                    .description("Approved proforma invoice of order #" + orderId + " (Rs " + orderAmount + ")")
+                    .distributor(distributorId));
         } else {
             response.setStatus("REJECTED");
             response.setMessage("Insufficient balance");
+            // The system, not the approver, rejects here: the approver pressed approve and the balance was too low.
+            auditService.record(AuditEvent.of("ACCOUNTS.PI.REJECT").entity("Cart", orderId, "Order #" + orderId)
+                    .description("Proforma invoice of order #" + orderId + " rejected automatically: balance too low")
+                    .comments("Needed Rs " + orderAmount + ", available Rs " + ledgerBalance)
+                    .distributor(distributorId));
             updateProformaInvoiceStatus(orderId, ProformaInvoice.PaymentStatus.REJECTED);
         }
         
@@ -415,6 +428,9 @@ public class PaymentService {
             
             response.setStatus("PAYMENT_APPROVED");
             response.setMessage("Payment approved - Order ready for dispatch");
+            auditService.record(AuditEvent.of("ACCOUNTS.PI.APPROVE").entity("Cart", orderId, "Order #" + orderId)
+                    .description("Approved proforma invoice of order #" + orderId + " (Rs " + piAmount + ")")
+                    .distributor(distributorId));
         } else {
             response.setStatus("INSUFFICIENT_BALANCE");
             response.setMessage("Insufficient balance. Required: " + piAmount + ", Available: " + ledgerBalance);
@@ -484,6 +500,9 @@ public class PaymentService {
         response.setLedgerBalance(updatedCreditBalance);
         response.setStatus("APPROVED_USING_CREDIT");
         response.setMessage("PI approved using available credit balance");
+        auditService.record(AuditEvent.of("ACCOUNTS.PI.APPROVE").entity("Cart", orderId, "Order #" + orderId)
+                .description("Approved proforma invoice of order #" + orderId + " (Rs " + orderAmount + ") using credit")
+                .distributor(distributorId));
 
         return response;
     }
@@ -607,6 +626,10 @@ public class PaymentService {
                     ledgerUsed.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString(),
                     creditUsed.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString()));
         }
+
+        auditService.record(AuditEvent.of("ACCOUNTS.PI.APPROVE").entity("Cart", orderId, "Order #" + orderId)
+                .description("Approved proforma invoice of order #" + orderId + " (Rs " + orderAmount + ")")
+                .distributor(distributorId));
 
         log.info("approveOrderUnified: APPROVED order={} — amount={}, ledgerUsed={}, creditUsed={}, remainingLedger={}, remainingCredit={}",
                 orderId, orderAmount, ledgerUsed, creditUsed, remainingLedger, remainingCredit);
@@ -830,8 +853,13 @@ public class PaymentService {
         payment.setApprovedAt(payment.getCreatedAt());
         payment.setApprovedBy(approvedBy);
         paymentApprovalRepository.save(payment);
+        auditService.record(AuditEvent.of("ACCOUNTS.PAYMENT.APPROVE").entity("PaymentApproval", paymentId, null)
+                .description("Approved payment of Rs " + payment.getAmount() + " (" + payment.getTransactionType()
+                        + ") for distributor #" + payment.getDistributorId())
+                .distributor(payment.getDistributorId()));
     }
 
+    @Transactional
     public void rejectPayment(Long paymentId, Long rejectedBy, String reason) {
         PaymentApproval payment = paymentApprovalRepository.findById(paymentId)
                 .orElseThrow(() -> new RuntimeException("Payment not found: " + paymentId));
@@ -846,6 +874,9 @@ public class PaymentService {
         payment.setApprovedBy(rejectedBy);
         payment.setRejectionReason(reason);
         paymentApprovalRepository.save(payment);
+        auditService.record(AuditEvent.of("ACCOUNTS.PAYMENT.REJECT").entity("PaymentApproval", paymentId, null)
+                .description("Rejected payment of Rs " + payment.getAmount() + " for distributor #" + payment.getDistributorId())
+                .comments(reason).distributor(payment.getDistributorId()));
     }
 
     public List<PaymentApproval> getPendingPayments(Long distributorId) {

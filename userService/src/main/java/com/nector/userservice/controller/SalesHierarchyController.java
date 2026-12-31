@@ -1,5 +1,6 @@
 package com.nector.userservice.controller;
 
+import com.nector.userservice.auth.AccountGuard;
 import com.nector.userservice.dto.OrderResponse;
 import com.nector.userservice.dto.OrderSummaryResponse;
 import com.nector.userservice.dto.SalesPersonCreateRequest;
@@ -38,6 +39,7 @@ public class SalesHierarchyController {
 
     private final SalesPersonService salesPersonService;
     private final OrderService orderService;
+    private final AccountGuard accountGuard;
 
     @Operation(summary = "Get all salespersons", description = "Retrieve all salespersons in the hierarchy")
     @ApiResponses(value = {
@@ -82,6 +84,8 @@ public class SalesHierarchyController {
             @Parameter(description = "Salesperson ID") @PathVariable Long id,
             @Valid @RequestBody SalesPersonUpdateRequest request) throws BadRequestException {
         log.info("Updating salesperson with ID: {}", id);
+        accountGuard.checkSalesPasswordChange(id, request.getPassword());
+        accountGuard.checkSalesPersonEdit(id, request.getRole(), request.getStatus(), request.getManagerId());
         SalesPersonResponse updated = salesPersonService.updateSalesPerson(id, request);
         return ResponseEntity.ok(updated);
     }
@@ -98,6 +102,7 @@ public class SalesHierarchyController {
     public ResponseEntity<Void> deleteSalesPerson(
             @Parameter(description = "Salesperson ID") @PathVariable Long id) {
         log.info("Deleting salesperson with ID: {}", id);
+        accountGuard.checkSalesPersonDelete(id);
         salesPersonService.deleteSalesPerson(id);
         return ResponseEntity.noContent().build();
     }

@@ -1,5 +1,6 @@
 package com.nector.userservice.interceptors.accounts;
 
+import com.nector.userservice.auth.CurrentActor;
 import com.nector.userservice.dto.payment.*;
 import com.nector.userservice.enums.TransactionType;
 import com.nector.userservice.model.DistributorLedger;
@@ -196,7 +197,7 @@ public class AccountsController {
             @PathVariable Long paymentId,
             @RequestParam Long approvedBy) {
         log.info("Entering paymentApproval() - paymentId: {}, approvedBy: {}", paymentId, approvedBy);
-        paymentService.approvePayment(paymentId, approvedBy);
+        paymentService.approvePayment(paymentId, CurrentActor.staffIdOr(approvedBy));
         log.info("Exiting paymentApproval() - approved paymentId: {}", paymentId);
         return ResponseEntity.ok("Payment approved and ledger updated");
     }
@@ -209,7 +210,7 @@ public class AccountsController {
             @RequestParam Long rejectedBy,
             @RequestBody PaymentRejectionRequest request) {
         log.info("Entering paymentRejection() - paymentId: {}, rejectedBy: {}", paymentId, rejectedBy);
-        paymentService.rejectPayment(paymentId, rejectedBy, request.getReason());
+        paymentService.rejectPayment(paymentId, CurrentActor.staffIdOr(rejectedBy), request.getReason());
         log.info("Exiting paymentRejection() - rejected paymentId: {}", paymentId);
         return ResponseEntity.ok("Payment rejected successfully");
     }

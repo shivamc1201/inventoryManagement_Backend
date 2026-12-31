@@ -1,5 +1,6 @@
 package com.nector.userservice.interceptors.hrMaster;
 
+import com.nector.userservice.auth.CurrentActor;
 import com.nector.userservice.interceptors.hrMaster.model.ApprovalRequest;
 import com.nector.userservice.interceptors.hrMaster.model.PendingUserEditRequest;
 import com.nector.userservice.interceptors.hrMaster.service.HrMasterService;
@@ -42,7 +43,7 @@ public class HrMasterController {
             @RequestBody ApprovalRequest request,
             @RequestHeader("HrMaster-Username") String reviewedByUsername) {
         log.info("Entering processApproval() - pendingRequestId: {}, action: {}, reviewedBy: {}", request.getPendingRequestId(), request.getAction(), reviewedByUsername);
-        String result = hrMasterService.processApproval(request, reviewedByUsername);
+        String result = hrMasterService.processApproval(request, CurrentActor.staffUsernameOr(reviewedByUsername));
         log.info("Exiting processApproval() - pendingRequestId: {}, result: {}", request.getPendingRequestId(), result);
         return ResponseEntity.ok(result);
     }

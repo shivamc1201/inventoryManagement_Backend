@@ -1,5 +1,6 @@
 package com.nector.userservice.interceptors.order;
 
+import com.nector.userservice.auth.AccountGuard;
 import com.nector.userservice.cloudinary.CloudinaryService;
 import com.nector.userservice.cloudinary.CloudinaryStorageService;
 import com.nector.userservice.dto.cart.CartResponse;
@@ -34,6 +35,7 @@ public class OrderController {
     private final ProformaInvoiceRepository proformaInvoiceRepository;
     private final CloudinaryStorageService cloudinaryStorageService;
     private final HierarchyOrderService hierarchyOrderService;
+    private final AccountGuard accountGuard;
 
 
     @GetMapping("/hierarchy-orders")
@@ -59,6 +61,7 @@ public class OrderController {
     @Operation(summary = "Approve cart order", description = "Approves a cart order by changing its status to APPROVED")
     @ApiResponse(responseCode = "200", description = "Cart order approved successfully")
     public ResponseEntity<CartResponse> approveOrder(@PathVariable Long cartId) {
+        accountGuard.checkSalesOrderAction(cartId);
         CartResponse approvedCart = cartService.approveCart(cartId);
         return ResponseEntity.ok(approvedCart);
     }

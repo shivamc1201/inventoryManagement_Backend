@@ -37,6 +37,13 @@ public class UnifiedLoginResponse implements BaseLoginResponse {
     
     @Schema(description = "LOGIN/LOGOUT status", example = "LOGGED_IN")
     private String loginStatus;
+
+    @Schema(description = "Seconds the access token stays valid")
+    private Integer expiresIn;
+
+    @Schema(description = "Refresh token. Sent in the body only to the Android app; browsers get it in an HttpOnly cookie")
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String refreshToken;
     
     @Schema(description = "Role feature permissions with CRUD access")
     private List<FeaturePermissionDTO> roleFeaturePermissions;

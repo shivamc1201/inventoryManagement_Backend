@@ -1,5 +1,7 @@
 package com.nector.userservice.interceptors.hrMaster.impl;
 
+import com.nector.userservice.audit.AuditService;
+import com.nector.userservice.audit.AuditEvent;
 import com.nector.userservice.common.UserStatus;
 import com.nector.userservice.enums.SalesRole;
 import com.nector.userservice.enums.UserOnboardingType;
@@ -26,6 +28,7 @@ import java.util.List;
 public class HrMasterServiceImpl implements HrMasterService {
 
     private final PendingOnboardingRequestRepository pendingRepo;
+    private final AuditService auditService;
     private final UserRepository userRepository;
     private final SalesPersonRepository salesPersonRepository;
 
@@ -65,6 +68,11 @@ public class HrMasterServiceImpl implements HrMasterService {
         pending.setReviewedOn(LocalDateTime.now());
         pending.setReviewComments(request.getComments());
         pendingRepo.save(pending);
+        auditService.record(AuditEvent.of("HR.ONBOARDING." + action)
+                .entity("PendingOnboardingRequest", pending.getId(), pending.getUsername())
+                .description(("APPROVE".equals(action) ? "Approved" : "Rejected") + " onboarding of "
+                        + pending.getFirstName() + " " + pending.getLastName() + " (" + pending.getUsername() + ")")
+                .comments(request.getComments()));
 
         log.info("processApproval() done - pendingRequestId: {}, action: {}", request.getPendingRequestId(), action);
         return "Request " + action.toLowerCase() + "d successfully";

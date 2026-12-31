@@ -48,6 +48,7 @@ public class LoginServiceImpl implements LoginService {
 
     private final UserRepository userRepository;
     private final DistributorRepository distributorRepository;
+    private final com.nector.userservice.chat.ChatTokens chatTokens;
     private final SalesPersonRepository salesPersonRepository;
     private final RoleFeaturePermissionRepository roleFeaturePermissionRepository;
     private final SessionService sessionService;
@@ -221,11 +222,13 @@ public class LoginServiceImpl implements LoginService {
         Set<String> featureNames = Set.of("ORDER_DETAILS", "PRODUCTS", "DASHBOARD", "COMPLAINT", "PLACE_ORDER");
 
         log.info("Distributor logged in: {}", request.getUsername());
-        return new DistributorLoginResponse(
+        DistributorLoginResponse response = new DistributorLoginResponse(
                 null, "Bearer", request.getUsername(),
                 "Login successful for Distributor " + request.getUsername(),
                 user.getId(), "distributor", featureDetails, featureNames,
                 user.getFirstName(), user.getDistributorCode(), "LOGGED_IN");
+        response.setChatToken(chatTokens.issueForDistributor(user.getId()));
+        return response;
     }
 
     private static String accessTokenOf(SessionService.IssuedTokens issued) {

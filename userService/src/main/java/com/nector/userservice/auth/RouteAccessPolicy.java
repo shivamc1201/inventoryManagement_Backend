@@ -175,7 +175,8 @@ public class RouteAccessPolicy {
         if (PUBLIC.contains(route)) {
             return AccessClass.PUBLIC;
         }
-        if (OPEN.contains(route)) {
+        // Chat identifies the caller itself and refuses anyone it cannot (distributors have no session).
+        if (OPEN.contains(route) || route.contains(" /api/chat/")) {
             return AccessClass.OPEN;
         }
         if (SALESPERSON.contains(route)) {

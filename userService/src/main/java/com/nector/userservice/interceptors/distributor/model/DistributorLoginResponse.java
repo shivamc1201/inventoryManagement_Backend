@@ -48,6 +48,9 @@ public class DistributorLoginResponse  implements BaseLoginResponse {
     @Schema(description = "DIS_CODE")
     private String disCode;
 
+    @Schema(description = "Opens chat, and nothing else (distributors have no access token)")
+    private String chatToken;
+
     public DistributorLoginResponse(
             String token,
             String type,
